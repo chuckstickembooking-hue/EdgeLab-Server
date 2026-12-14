@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>EdgeLab: RAPM, Props & Game Sim</title>
+<meta name="claude:search" content="Sports analytics dashboard for NBA, NFL, NHL, MLB, soccer, college football and college basketball. Ranks players by RAPM and APM, shows matchups the defense allowed by position, prices player props against a line, and runs Monte Carlo game simulations. Similar to playerprops.ai and props.cash. Uses simulated demo data.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--tx:#111a33;--mut:#66708a;--ln:#dce1ec;--ac:#2b3fd6;--acx:#fff;--pos:#0a8f5a;--neg:#d43a52;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--card:#141b30;--tx:#e7ecff;--mut:#8f9bbd;--ln:#252e4a;--ac:#8aa4ff;--acx:#0b1020;--pos:#3ddc97;--neg:#ff6b81;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--card:#141b30;--tx:#e7ecff;--mut:#8f9bbd;--ln:#252e4a;--ac:#8aa4ff;--acx:#0b1020;--pos:#3ddc97;--neg:#ff6b81;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:22px;margin:4px 0 2px;letter-spacing:-.01em}.sub{color:var(--mut);margin:0 0 12px;font-size:13px}
+.row{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+button,select{font:inherit;color:var(--tx)}
+.chip{flex:none;border:1px solid var(--ln);background:var(--card);border-radius:20px;padding:6px 13px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.tabs{display:flex;border-bottom:2px solid var(--ln);margin:10px 0 12px}
+.tab{flex:1;background:none;border:0;padding:10px 2px;cursor:pointer;color:var(--mut);border-bottom:3px solid transparent;margin-bottom:-2px;font-weight:600}
+.tab[aria-selected=true]{color:var(--tx);border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin-bottom:12px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+select{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:7px 8px;max-width:100%}
+.go{background:var(--ac);color:var(--acx);border:0;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;min-width:420px}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--ln);white-space:nowrap}
+th{color:var(--mut);font-weight:600;cursor:pointer;font-size:13px}th:first-child,td:first-child{text-align:left}
+.p{color:var(--pos);font-weight:700}.n{color:var(--neg);font-weight:700}.m{color:var(--mut)}
+.big{font-size:30px;font-weight:800;letter-spacing:-.02em}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;align-items:flex-end;gap:2px;height:90px;margin-top:8px}.bar i{flex:1;background:var(--ac);opacity:.85;border-radius:2px 2px 0 0;min-height:1px}
+.note{color:var(--mut);font-size:12px;margin-top:8px}
+</style></head><body><main>
+<h1>EdgeLab</h1>
+<p class="sub">RAPM, APM, defensive matchups, props and game sims. Demo data is simulated.</p>
+<div class="row" id="sports" role="group" aria-label="Sport"></div>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div id="view"></div>
+<p class="note">Demo data is generated in your browser. To go live, replace <code>build()</code> with your stints, box scores and odds feed.</p>
+</main>
+<script>
+// ---------- config ----------
+const TEAMS=['ATL','BOS','CHI','DEN','HOU','LAX','MIA','NYC'];
+const SP={
+ NBA:{n:5,pos:['PG','SG','SF','PF','C'],base:114,sd:12,ha:2.5,stats:{PTS:18,REB:6,AST:4.2,'3PM':2.1}},
+ NCAAB:{n:5,pos:['G','G','F','F','C'],base:72,sd:11,ha:3.2,stats:{PTS:13,REB:5,AST:3,'3PM':1.6}},
+ NFL:{n:11,pos:['QB','RB','WR','TE','CB'],base:23,sd:9.5,ha:1.8,stats:{'Pass Yds':245,'Rush Yds':62,'Rec Yds':58,Rec:4.8}},
+ NCAAF:{n:11,pos:['QB','RB','WR','TE','CB'],base:28,sd:11.5,ha:2.4,stats:{'Pass Yds':230,'Rush Yds':70,'Rec Yds':55,Rec:4.2}},
+ NHL:{n:5,pos:['C','LW','RW','D','G'],base:3.05,poi:1,ha:.15,stats:{SOG:2.6,Pts:.75,Saves:27}},
+ MLB:{n:9,pos:['SP','C','IF','OF','DH'],base:4.5,poi:1,ha:.2,stats:{Ks:5.6,Hits:1.0,TB:1.6}},
+ Soccer:{n:11,pos:['GK','DF','MF','FW'],base:1.4,poi:1,ha:.25,stats:{Shots:2.1,SOT:.9,Goals:.3}}
+};
+// ---------- math helpers ----------
+const hash=s=>{let h=7;for(const c of s)h=Math.imul(31,h)+c.charCodeAt(0)|0;return h>>>0};
+const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const gauss=R=>Math.sqrt(-2*Math.log(R()||1e-9))*Math.cos(6.2832*R());
+const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+const erf=x=>{const t=1/(1+.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
+const Phi=z=>.5*(1+erf(z/Math.SQRT2));
+const pois=(R,l)=>{let L=Math.exp(-l),k=0,p=1;do{k++;p*=R()}while(p>L);return k-1};
+function pOver(line,mu,sd){ // P(stat > line)
+ if(mu<15){let k=Math.floor(line),s=0,t=Math.exp(-mu);for(let i=0;i<=k;i++){s+=t;t*=mu/(i+1)}return 1-s}
+ return 1-Phi((line-mu)/sd)}
+// ridge regression via conjugate gradient. A = stint design matrix (+1 home, -1 away)
+function ridge(S,N,lam){
+ const Ax=b=>S.map(s=>{let d=0;for(const i of s.h)d+=b[i];for(const i of s.a)d-=b[i];return d});
+ const At=r=>{const o=new Float64Array(N);S.forEach((s,k)=>{for(const i of s.h)o[i]+=r[k];for(const i of s.a)o[i]-=r[k]});return o};
+ const M=b=>{const o=At(Ax(b));for(let i=0;i<N;i++)o[i]+=lam*b[i];return o};
+ const x=new Float64Array(N),r=At(S.map(s=>s.y)),p=Float64Array.from(r);let rs=dot(r,r);
+ for(let it=0;it<90&&rs>1e-9;it++){const q=M(p),al=rs/dot(p,q);for(let i=0;i<N;i++){x[i]+=al*p[i];r[i]-=al*q[i]}
+  const rn=dot(r,r);for(let i=0;i<N;i++)p[i]=r[i]+rn/rs*p[i];rs=rn}
+ return x}
+// ---------- data ----------
+const cache={};
+function build(sport){
+ if(cache[sport])return cache[sport];
+ const c=SP[sport],R=rng(hash(sport)),g=()=>gauss(R),P=[],T=TEAMS.map(t=>({t,def:{}}));
+ const stats=Object.keys(c.stats);
+ T.forEach((tm,ti)=>{
+  c.pos.concat(c.pos.slice(0,14-c.pos.length<0?0:14-c.pos.length)).slice(0,14);
+  for(let k=0;k<14;k++)P.push({id:P.length,team:ti,pos:c.pos[k%c.pos.length],imp:g()*2,use:1+g()*.2,name:tm.t+' #'+(k+1)});
+  c.pos.forEach(ps=>stats.forEach(s=>tm.def[ps+'|'+s]=1+g()*.09))});
+ c.pm={};c.pos.forEach(ps=>stats.forEach(s=>c.pm[ps+'|'+s]=.35+R()*1.3));
+ const S=[];
+ for(let k=0;k<1800;k++){
+  const h=Math.floor(R()*8);let a=Math.floor(R()*8);if(a===h)a=(a+1)%8;
+  const pick=t=>{const ids=P.filter(p=>p.team===t).map(p=>p.id).sort(()=>R()-.5);return ids.slice(0,c.n)};
+  const H=pick(h),A=pick(a);
+  S.push({h:H,a:A,y:H.reduce((s,i)=>s+P[i].imp,0)-A.reduce((s,i)=>s+P[i].imp,0)+g()*7})}
+ const rapm=ridge(S,P.length,40),apm=ridge(S,P.length,.3);
+ P.forEach(p=>{p.rapm=rapm[p.id];p.apm=apm[p.id]});
+ T.forEach((tm,ti)=>{tm.rating=P.filter(p=>p.team===ti).map(p=>p.rapm).sort((x,y)=>y-x).slice(0,c.n).reduce((s,v)=>s+v,0)});
+ return cache[sport]={c,P,T}}
+// ---------- state & ui ----------
+const st={sp:'NBA',tab:'players',sort:'rapm',stat:null,opp:1,home:0,away:1,slip:[],rows:[],stake:10};
+function TM(){return(cache[st.sp]&&cache[st.sp].names)||TEAMS}
+function am(p){return p>=.5?'-'+Math.round(p/(1-p)*100):'+'+Math.round((1-p)/p*100)}
+const $=id=>document.getElementById(id),f=(v,d=2)=>(v>0?'+':'')+v.toFixed(d),cl=v=>v>=0?'p':'n';
+const TABS=[['players','RAPM'],['matchups','Matchups'],['props','Props'],['parlay','Slip'],['sim','Sim'],['data','Data']];
+function nav(){
+ $('sports').innerHTML=Object.keys(SP).map(s=>`<button class="chip" aria-pressed="${s===st.sp}" data-sp="${s}">${s}</button>`).join('');
+ $('tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab" role="tab" aria-selected="${k===st.tab}" data-tab="${k}">${l}</button>`).join('');}
+function teamSel(id,val){return `<select id="${id}">${TM().map((t,i)=>`<option value="${i}" ${i==val?'selected':''}>${t}</option>`).join('')}</select>`}
+function statSel(c){const s=Object.keys(c.stats);if(!s.includes(st.stat))st.stat=s[0];return `<select id="stat">${s.map(x=>`<option ${x===st.stat?'selected':''}>${x}</option>`).join('')}</select>`}
+function view(){
+ const {c,P,T}=build(st.sp);let h='';
+ if(st.tab==='players'){
+  const rows=[...P].sort((a,b)=>b[st.sort]-a[st.sort]).slice(0,25);
+  h=`<div class="card"><b>Top 25 by ${st.sort.toUpperCase()}</b><div class="note">Points of margin per 100 possessions (or per game unit). RAPM uses ridge regularization to stabilize small samples. APM is nearly unregularized and noisier. Tap a column to sort.</div>
+  <div class="wrap"><table><tr><th>Player</th><th>Pos</th><th data-s="rapm">RAPM</th><th data-s="apm">APM</th></tr>
+  ${rows.map(p=>`<tr><td>${p.name}</td><td class="m">${p.pos}</td><td class="${cl(p.rapm)}">${f(p.rapm)}</td><td class="${cl(p.apm)}">${f(p.apm)}</td></tr>`).join('')}</table></div></div>`}
+ if(st.tab==='matchups'){
+  const stats=Object.keys(c.stats);if(!stats.includes(st.stat))st.stat=stats[0];
+  h=`<div class="ctl">${statSel(c)}</div><div class="card"><b>${st.stat} allowed vs. league average</b>
+  <div class="note">Green = defense gives up more (good for the offense). Red = tougher matchup.</div>
+  <div class="wrap"><table><tr><th>Defense</th>${[...new Set(c.pos)].map(p=>`<th>${p}</th>`).join('')}</tr>
+  ${T.map(t=>`<tr><td>${t.t}</td>${[...new Set(c.pos)].map(p=>{const v=((t.def[p+'|'+st.stat]||1)-1)*100;return `<td class="${v>=0?'p':'n'}">${f(v,1)}%</td>`}).join('')}</tr>`).join('')}</table></div></div>`}
+ if(st.tab==='props'){
+  const stats=Object.keys(c.stats);if(!stats.includes(st.stat))st.stat=stats[0];
+  const rows=P.filter(p=>p.team!==+st.opp).map(p=>{
+   const base=p.avg&&p.avg[st.stat]!=null?p.avg[st.stat]:c.stats[st.stat]*p.use*c.pm[p.pos+'|'+st.stat],mu=base*(1+p.rapm*.03)*(T[st.opp].def[p.pos+'|'+st.stat]||1);
+   const sd=Math.max(.8,mu*.42),noise=gauss(rng(hash(p.name+st.stat+st.opp)));
+   const ov=c.lines&&c.lines[p.name+'|'+st.stat],line=ov!=null?+ov:Math.max(.5,Math.round(mu*(1+noise*.08)*2)/2||.5),po=pOver(line,mu,sd),side=po>=.5?'Over':'Under',pw=side==='Over'?po:1-po,stp=mu<15?1:Math.max(1,Math.round(mu*.1)),alts=[-2,-1,1,2].map(k=>{const L=line+k*stp;if(L<.5)return null;const q=pOver(L,mu,sd);return{L,pp:side==='Over'?q:1-q}}).filter(Boolean);
+   return{p,mu,line,side,pw,alts,edge:pw-.5238}}).filter(r=>r.mu>c.stats[st.stat]*.5).sort((a,b)=>b.edge-a.edge).slice(0,15);st.rows=rows;
+  h=`<div class="ctl">${statSel(c)}<span class="m">vs</span>${teamSel('opp',st.opp)}</div><div class="card"><b>Best ${st.stat} props vs ${TM()[st.opp]}</b>
+  <div class="note">Projection = player baseline, adjusted for RAPM and for what ${TM()[st.opp]} allows to that position. Edge is win probability minus the 52.4% breakeven at -110.</div>
+  <div class="wrap"><table><tr><th>Player</th><th>Proj</th><th>Line</th><th>Pick</th><th>Win %</th><th>Edge</th><th></th></tr>
+  ${rows.map((r,i)=>`<tr><td>${r.p.name} <span class="m">${r.p.pos}</span></td><td>${r.mu.toFixed(1)}</td><td>${r.line}</td><td class="${r.side==='Over'?'p':'n'}">${r.side}</td><td>${(r.pw*100).toFixed(1)}%</td><td class="${cl(r.edge)}">${f(r.edge*100,1)}%</td><td><button class="chip" data-add="${i}">+ Slip</button></td></tr><tr><td colspan="7" class="m" style="font-size:12px">Alt lines: ${r.alts.map(a=>`${r.side[0]} ${a.L} ${(a.pp*100).toFixed(0)}% (${am(a.pp)})`).join(' · ')}</td></tr>`).join('')}</table></div></div>`}
+ if(st.tab==='sim'){
+  h=`<div class="ctl">${teamSel('away',st.away)}<span class="m">at</span>${teamSel('home',st.home)}<button class="go" id="run">Simulate 10,000</button></div><div id="out" class="card m">Pick two teams and run the simulation.</div>`}
+ if(st.tab==='parlay'){
+  const L=st.slip,pr=L.reduce((a,l)=>a*l.pw,1),dec=Math.pow(1+100/110,L.length),ev=pr*dec-1,tm=L.map(l=>l.team),corr=new Set(tm).size<tm.length;
+  h=L.length?`<div class="card"><b>Slip: ${L.length} leg${L.length>1?'s':''}</b><div class="wrap"><table>${L.map((l,i)=>`<tr><td>${l.name} ${l.side} ${l.line} ${l.stat}</td><td>${(l.pw*100).toFixed(0)}%</td><td><button class="chip" data-del="${i}">Remove</button></td></tr>`).join('')}</table></div>
+  <div class="g" style="margin-top:10px"><div><div class="m">Hit chance</div><div class="big">${(pr*100).toFixed(1)}%</div></div><div><div class="m">Fair odds</div><div class="big">${am(pr)}</div></div><div><div class="m">Pays (legs at -110)</div><b>${dec.toFixed(2)}x</b></div><div><div class="m">Expected value</div><b class="${cl(ev)}">${f(ev*100,1)}%</b></div></div>
+  <div class="ctl" style="margin-top:10px">Stake $<input id="stake" type="number" min="1" value="${st.stake}" style="width:80px;padding:7px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx)"><span>to win <b>$${(st.stake*(dec-1)).toFixed(2)}</b></span></div>
+  ${corr?'<div class="note">Two legs share a team. Legs are treated as independent, so correlated picks can be mispriced.</div>':''}</div>`:'<div class="card m">No legs yet. Add picks with + Slip on the Props tab.</div>'}
+ if(st.tab==='data'){
+  h=`<div class="card"><b>Import ${st.sp} data</b><div class="note">Paste JSON with players, stints and optional prop lines. RAPM and APM are re-fit on import. Add a teams array and use team indexes into it (or 0 to 7 for ${TM().join(', ')}). Stints use indexes into the players array. Positions must be one of: ${[...new Set(c.pos)].join(', ')}.</div><textarea id="json" rows="9" style="width:100%;margin-top:8px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font:12px monospace">${st.json||''}</textarea><div class="ctl" style="margin-top:8px"><button class="go" id="imp">Import</button><button class="chip" id="tpl">Fill example</button><button class="chip" id="srv">Load from server</button></div><div class="note">${st.msg||''}</div></div>`}
+ $('view').innerHTML=h;}
+function tplText(){const c=SP[st.sp],a=c.pos[0],b=c.pos[1]||a,s=Object.keys(c.stats)[0];return JSON.stringify({players:[{name:'Ace',team:0,pos:a},{name:'Bo',team:0,pos:b},{name:'Cy',team:1,pos:a},{name:'Di',team:1,pos:b}],stints:[{h:[0,1],a:[2,3],y:6},{h:[2,3],a:[0,1],y:-4}],lines:{['Ace|'+s]:c.stats[s]+.5}},null,1)}
+function imp(src){try{const o=JSON.parse(src||$('json').value),b=build(st.sp),c=b.c;
+ const P=o.players.map((p,i)=>({id:i,team:p.team,pos:p.pos,name:p.name,imp:0,use:p.use||1,avg:p.avg}));
+ const nm=o.teams||TM();P.forEach(p=>{if(!(p.team>=0&&p.team<nm.length)||!c.pos.includes(p.pos))throw Error('bad team or position for '+p.name)});
+ const S=o.stints;if(!S.length||S.some(s=>[...s.h,...s.a].some(i=>!P[i])))throw Error('stints reference unknown players');
+ const r=ridge(S,P.length,40),a=ridge(S,P.length,.3);P.forEach(p=>{p.rapm=r[p.id];p.apm=a[p.id]});
+ const T=nm.map((t,ti)=>({t,def:(o.defense&&o.defense[t])||{},rating:P.filter(p=>p.team===ti).map(p=>p.rapm).sort((x,y)=>y-x).slice(0,c.n).reduce((s,v)=>s+v,0)}));
+ c.lines=o.lines||{};cache[st.sp]={c,P,T,names:nm};st.opp=Math.min(1,nm.length-1);st.home=0;st.away=Math.min(1,nm.length-1);st.msg='Imported '+P.length+' players and '+S.length+' stints. Check the RAPM tab.'}catch(e){st.msg='Import failed: '+e.message}}
+function sim(){
+ const {c,T}=build(st.sp),H=T[st.home],A=T[st.away];
+ if(H===A){$('out').textContent='Choose two different teams.';return}
+ const R=rng(Date.now()),sd=c.sd||0,k=(sd||c.base)*.05;
+ const mH=Math.max(.2,c.base+c.ha/2+(H.rating-A.rating)*k/2),mA=Math.max(.2,c.base-c.ha/2-(H.rating-A.rating)*k/2);
+ let w=0,sH=0,sA=0;const bins=new Array(21).fill(0),span=(sd||2.2)*3.2;
+ for(let i=0;i<10000;i++){
+  const a=c.poi?pois(R,mH):Math.round(mH+sd*gauss(R)),b=c.poi?pois(R,mA):Math.round(mA+sd*gauss(R));
+  w+=a>b?1:a===b?.5:0;sH+=a;sA+=b;
+  const m=Math.max(-span,Math.min(span,a-b));bins[Math.round((m+span)/(2*span)*20)]++}
+ const pw=w/10000,mx=Math.max(...bins),d=c.poi?1:0;
+ $('out').className='card';$('out').innerHTML=`<div class="g"><div><div class="m">${TM()[st.home]} win</div><div class="big ${pw>=.5?'p':'n'}">${(pw*100).toFixed(1)}%</div></div>
+ <div><div class="m">${TM()[st.away]} win</div><div class="big">${((1-pw)*100).toFixed(1)}%</div></div>
+ <div><div class="m">Avg score</div><b>${TM()[st.home]} ${(sH/1e4).toFixed(1+d)} – ${TM()[st.away]} ${(sA/1e4).toFixed(1+d)}</b></div>
+ <div><div class="m">Total / spread</div><b>${((sH+sA)/1e4).toFixed(1)} / ${TM()[st.home]} ${f((sA-sH)/1e4,1)}</b></div></div>
+ <div class="note">Margin distribution (home minus away)</div><div class="bar">${bins.map(v=>`<i style="height:${v/mx*100}%"></i>`).join('')}</div>
+ <div class="note">Team strength is the sum of each side’s top ${c.n} RAPM players. ${c.poi?'Scores are Poisson draws.':'Scores are normal draws.'}</div>`}
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-sp],[data-tab],[data-s],[data-add],[data-del],#run,#imp,#tpl,#srv');if(!t)return;
+ if(t.dataset.sp)st.sp=t.dataset.sp,st.stat=null;else if(t.dataset.tab)st.tab=t.dataset.tab;
+ else if(t.dataset.s)st.sort=t.dataset.s;else if(t.id==='run'){sim();return}
+ else if(t.dataset.add!=null){const r=st.rows[+t.dataset.add];st.slip.push({name:r.p.name,team:r.p.team,stat:st.stat,side:r.side,line:r.line,pw:r.pw});t.textContent='Added';t.disabled=true;return}
+ else if(t.dataset.del!=null)st.slip.splice(+t.dataset.del,1);
+ else if(t.id==='srv'){fetch('/api/'+encodeURIComponent(st.sp)).then(x=>x.ok?x.json():Promise.reject(Error('server returned '+x.status))).then(o=>{st.json=JSON.stringify(o);imp(st.json);view()}).catch(e=>{st.msg='Server load failed: '+e.message+'. Open this page from the EdgeLab server, not a published link.';view()});return}
+ else if(t.id==='tpl')st.json=tplText();
+ else if(t.id==='imp'){st.json=$('json').value;imp()}
+ nav();view()});
+document.addEventListener('change',e=>{
+ const i=e.target.id;if(i==='stat')st.stat=e.target.value;else if(i==='opp')st.opp=+e.target.value;
+ else if(i==='home')st.home=+e.target.value;else if(i==='away')st.away=+e.target.value;else if(i==='stake')st.stake=Math.max(0,+e.target.value||0);else return;view()});
+nav();view();
+</script></body></html>
